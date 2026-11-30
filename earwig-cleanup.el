@@ -731,17 +731,29 @@ See `earwig-curly-quotes'."
   "Return TEXT with its straight quotes and apostrophes curled.
 BEFORE is the character before where TEXT goes.  Each opens or closes
 as `earwig--opening-quote-p' says, so \"don't\" becomes \"don’t\"."
-  (let ((text (copy-sequence text)))
-    (dotimes (i (length text))
-      (let ((char (aref text i)))
-        (when (memq char '(?\" ?'))
-          (aset text i (nth (+ (if (eq char ?\") 2 0)
-                               (if (earwig--opening-quote-p
-                                    char (if (> i 0) (aref text (1- i)) before)
-                                    (get-text-property i 'earwig-spoken text))
-                                   0 1))
-                            electric-quote-chars)))))
-    text))
+  ;; Built anew rather than with `aset': since Emacs 31, a character of a
+  ;; string can't be replaced by one of another size in bytes, as a
+  ;; curly quote is.  Each step gets (PIECES . LAST), the pieces so far,
+  ;; newest first, and the last character as curled.
+  (apply #'concat
+         (reverse
+          (car (seq-reduce
+                (lambda (done i)
+                  (let* ((char (aref text i))
+                         (new (if (memq char '(?\" ?'))
+                                  (nth (+ (if (eq char ?\") 2 0)
+                                          (if (earwig--opening-quote-p
+                                               char (cdr done)
+                                               (get-text-property i 'earwig-spoken text))
+                                              0 1))
+                                       electric-quote-chars)
+                                char)))
+                    (cons (cons (apply #'propertize (string new)
+                                       (text-properties-at i text))
+                                (car done))
+                          new)))
+                (number-sequence 0 (1- (length text)))
+                (cons nil before))))))
 
 (defvar org-todo-regexp)
 
