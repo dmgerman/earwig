@@ -527,15 +527,16 @@ on (earwig-pincer.el), and which stops at the pause after it."
             (earwig-pincer-record earwig--record-file 'wav #'earwig--record-sentinel wake
                                   earwig-recording-timeout)
           (let ((process-adaptive-read-buffering nil))
-            (make-process :name "earwig-record"
-                          :command (earwig--record-command earwig--record-file)
-                          :buffer (generate-new-buffer " *earwig-record*")
-                          ;; On a pty, with sox's progress output, a recording
-                          ;; loses whole seconds
-                          :connection-type 'pipe
-                          :noquery t
-                          :filter #'earwig--recorder-filter
-                          :sentinel #'earwig--record-sentinel))))
+            (earwig--start-process #'earwig--record-done
+                                   :name "earwig-record"
+                                   :command (earwig--record-command earwig--record-file)
+                                   :buffer (generate-new-buffer " *earwig-record*")
+                                   ;; On a pty, with sox's progress output, a recording
+                                   ;; loses whole seconds
+                                   :connection-type 'pipe
+                                   :noquery t
+                                   :filter #'earwig--recorder-filter
+                                   :sentinel #'earwig--record-sentinel))))
   (when (and (or earwig-command-preview earwig--record-auto-stop)
              (eq earwig--mode 'command))
     (setq earwig--preview-size 0

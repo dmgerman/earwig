@@ -468,13 +468,14 @@ must end this long before, so a pause inside the wake word isn't one.")
         (if (eq (earwig--recorder) 'pincer)
             (earwig-pincer-record (earwig--stream-raw) 'raw #'earwig--stream-recorder-sentinel)
           (let ((process-adaptive-read-buffering nil))
-            (make-process :name "earwig-stream"
-                          :command (earwig--stream-command)
-                          :buffer (generate-new-buffer " *earwig-stream-sox*")
-                          :connection-type 'pipe
-                          :noquery t
-                          :filter #'earwig--recorder-filter
-                          :sentinel #'earwig--stream-recorder-sentinel))))
+            (earwig--start-process #'earwig--stream-finish
+                                   :name "earwig-stream"
+                                   :command (earwig--stream-command)
+                                   :buffer (generate-new-buffer " *earwig-stream-sox*")
+                                   :connection-type 'pipe
+                                   :noquery t
+                                   :filter #'earwig--recorder-filter
+                                   :sentinel #'earwig--stream-recorder-sentinel))))
   (earwig--log "record" "streaming dictation starts, recording through %s%s, into %s at %d"
                (earwig--recorder)
                (if (earwig--stream-vad-p) ", speech told by its VAD" "")

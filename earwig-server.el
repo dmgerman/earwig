@@ -163,7 +163,8 @@ the log (`earwig-log'), which has how long it took for how much audio."
 (defun earwig-server--transcribe (file callback)
   "Send FILE to the server; call CALLBACK with success and output.
 Return the request process.  See `earwig-server-transcribe'."
-  (make-process
+  (earwig--start-process
+   nil
    :name "earwig-stt"
    :command (list "curl" "-s" "--fail-with-body"
                   "-F" (concat "model=" earwig-speech-server-model)

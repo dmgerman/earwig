@@ -2639,6 +2639,56 @@ From a file in place of the microphone."
   (let ((system-type 'windows-nt))
     (should (earwig--recorder-stopped-p "killed\n"))))
 
+(ert-deftest earwig-test-process-directory ()
+  "Programs start in the buffer's directory, if they can start there."
+  (let ((default-directory temporary-file-directory))
+    (should (equal (earwig--process-directory) temporary-file-directory)))
+  (let ((default-directory "/earwig-test-no-such-directory/"))
+    (should (equal (earwig--process-directory) temporary-file-directory)))
+  (let ((default-directory "/ssh:earwig-test-host:/tmp/"))
+    (should (equal (earwig--process-directory) temporary-file-directory))))
+
+(ert-deftest earwig-test-start-process-missing-directory ()
+  "A buffer whose directory doesn't exist yet can start a program."
+  (let* ((default-directory "/earwig-test-no-such-directory/")
+         (proc (earwig--start-process nil :name "earwig-test" :command '("true")
+                                      :noquery t)))
+    (while (process-live-p proc)
+      (accept-process-output proc 0.1))
+    (should (eql (process-exit-status proc) 0))))
+
+(ert-deftest earwig-test-stream-start-fails-cleanly ()
+  "A streaming dictation that can't start leaves nothing behind.
+Before, its directory stayed, and earwig said \"Still transcribing the
+last recording\" from then on."
+  (let ((earwig--stream-dir nil)
+        (earwig--stream-process nil)
+        (buffers (length (buffer-list))))
+    (cl-letf (((symbol-function 'earwig--stream-command)
+               (lambda () '("/earwig-test-no-such-program"))))
+      (with-temp-buffer
+        (should-error (earwig-stream-start))))
+    (should-not earwig--stream-dir)
+    (should-not (earwig-stream-transcribing-p))
+    (should-not (memq #'earwig--stream-flush-on-key pre-command-hook))
+    (should (= (length (buffer-list)) buffers))))
+
+(ert-deftest earwig-test-record-fails-cleanly ()
+  "A recording that can't start leaves nothing behind."
+  (let ((earwig--record-file nil)
+        (earwig--record-process nil)
+        (earwig--mode 'dictate)
+        (buffers (length (buffer-list)))
+        file)
+    (cl-letf (((symbol-function 'earwig--record-command)
+               (lambda (wav) (setq file wav) '("/earwig-test-no-such-program"))))
+      (with-temp-buffer
+        (should-error (earwig--record))))
+    (should-not earwig--record-file)
+    (should-not (earwig--record-transcribing-p))
+    (should-not (file-exists-p file))
+    (should (= (length (buffer-list)) buffers))))
+
 (ert-deftest earwig-test-default-keys ()
   (let ((system-type 'gnu/linux))
     (should (equal (earwig--default-keys 'toggle)

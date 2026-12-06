@@ -51,13 +51,40 @@
 
 ;;;; Running things
 
+(defun earwig--process-directory ()
+  "Return the directory to start a program in: `default-directory', if it can.
+A program can't start in a directory that doesn't exist, as that of a
+buffer whose file goes in a directory not made yet, nor in a remote
+one; then it starts in `temporary-file-directory'."
+  (if (and (not (file-remote-p default-directory))
+           (file-directory-p default-directory))
+      default-directory
+    temporary-file-directory))
+
+(defun earwig--start-process (cleanup &rest args)
+  "Start a process as `make-process' does with ARGS, and return it.
+It starts in `earwig--process-directory'.  If it can't start, its
+buffer is killed and CLEANUP, unless nil, called before the error is
+signaled again, so nothing is left as if it were running."
+  (condition-case err
+      (let ((default-directory (earwig--process-directory)))
+        (apply #'make-process args))
+    (error
+     (let ((buffer (plist-get args :buffer)))
+       (when (buffer-live-p buffer)
+         (kill-buffer buffer)))
+     (when cleanup
+       (funcall cleanup))
+     (signal (car err) (cdr err)))))
+
 (defun earwig--run (program &rest args)
   "Run PROGRAM with ARGS; return (EXIT-STATUS . OUTPUT), output trimmed.
 EXIT-STATUS is -1, and OUTPUT says why, if PROGRAM can't be run."
   (with-temp-buffer
-    (let ((status (condition-case err
-                      (apply #'call-process program nil t nil args)
-                    (file-error (insert (error-message-string err)) -1))))
+    (let* ((default-directory (earwig--process-directory))
+           (status (condition-case err
+                       (apply #'call-process program nil t nil args)
+                     (file-error (insert (error-message-string err)) -1))))
       (cons status (string-trim (buffer-string))))))
 
 (defun earwig--run-output (program &rest args)
