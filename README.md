@@ -343,6 +343,7 @@ All options are in `M-x customize-group RET earwig RET`. These are the ones most
 | `earwig-push-to-talk`                                          | nil                         | Turns push-to-talk on                                                |
 | `earwig-push-to-talk-keys`                                     | Space                       | Keys held down to talk                                               |
 | `earwig-correct-keys`                                          | Cmd-e, keypad `.` (F9 on Linux) | Keys that correct a misheard word                                |
+| `earwig-indicator-mode`                                        | nil                         | A block of color at the start of the mode line while recording       |
 | `earwig-streaming`                                             | t                           | Show text while you talk                                             |
 | `earwig-dictation-pause`                                       | 1.5                         | Seconds of silence that end a stretch of dictation                   |
 | `earwig-listen-mode`                                           | off                         | Hands-free mode: commands after the wake word, without a key; needs Pincer |

@@ -421,20 +421,31 @@ until it has run.  The mode line shows CMD then, and REC again after.")
 (defconst earwig--mode-line-entry '(:eval (earwig--mode-line))
   "Earwig's entry in `global-mode-string'.")
 
+(defun earwig--mode-line-state ()
+  "Return what the mode line shows: `dictate', `command', `transcribing' or nil.
+A recording only shows once audio is actually captured, not when the
+recorder starts.  It shows as `command' for a command, also one given
+while dictating, see `earwig--command-heard'."
+  (pcase earwig--phase
+    ('recording
+     (when earwig--audio-flowing
+       (if (or (eq earwig--mode 'command) earwig--command-heard)
+           'command
+         'dictate)))
+    ('transcribing 'transcribing)))
+
 (defun earwig--mode-line ()
   "Return what the mode line shows for `earwig--phase'.
-REC only shows once audio is actually captured, not when the recorder
-starts.  CMD shows instead for a command, also one given while
-dictating, see `earwig--command-heard'.  Otherwise MIC shows while
+REC while dictating, CMD for a command, STT while transcribing, see
+`earwig--mode-line-state'.  Otherwise MIC shows while
 `earwig-listen-mode' listens for the wake word, once Pincer is ready."
-  (or (pcase earwig--phase
-        ('recording
-         (when earwig--audio-flowing
-           (if (or (eq earwig--mode 'command) earwig--command-heard)
-               (propertize (format " %s CMD " earwig-command-icon)
-                           'face 'earwig-mode-line-command)
-             (propertize (format " %s REC " earwig-recording-icon)
-                         'face 'earwig-mode-line-recording))))
+  (or (pcase (earwig--mode-line-state)
+        ('dictate
+         (propertize (format " %s REC " earwig-recording-icon)
+                     'face 'earwig-mode-line-recording))
+        ('command
+         (propertize (format " %s CMD " earwig-command-icon)
+                     'face 'earwig-mode-line-command))
         ('transcribing
          (propertize " … STT " 'face 'earwig-mode-line-transcribing)))
       (and (bound-and-true-p earwig-listen-mode)
@@ -459,6 +470,74 @@ That's while `earwig--phase' is set, and all along `earwig-listen-mode'."
                       (list global-mode-string)))))
     (when (listp global-mode-string)
       (setq global-mode-string (delete earwig--mode-line-entry global-mode-string))))
+  (force-mode-line-update t))
+
+(defcustom earwig-indicator-texts
+  '((dictate . " 🎤 ✍ ")
+    (command . " 🎤 ⌘ ")
+    (transcribing . " 🎤 … "))
+  "What `earwig-indicator-mode' shows for each state of a recording.
+Each is (STATE . TEXT), STATE `dictate', `command' or `transcribing'; a
+state without one shows nothing.  By default a microphone with a pen, a
+command key or an ellipsis, in the faces `earwig-indicator-recording',
+`earwig-indicator-command' and `earwig-indicator-transcribing'."
+  :type '(alist :key-type (choice (const dictate) (const command)
+                                  (const transcribing))
+                :value-type string))
+
+(defface earwig-indicator-recording
+  '((t :inherit earwig-mode-line-recording :inverse-video t))
+  "Face for `earwig-indicator-mode' while dictation records.
+The color of REC as the background, red by default.")
+
+(defface earwig-indicator-command
+  '((t :inherit earwig-mode-line-command :inverse-video t))
+  "Face for `earwig-indicator-mode' while a voice command records.
+The color of CMD as the background, blue by default, also for a command
+given while dictating.")
+
+(defface earwig-indicator-transcribing
+  '((t :inherit earwig-mode-line-transcribing :inverse-video t))
+  "Face for `earwig-indicator-mode' while the last of a recording is transcribed.
+The color of STT as the background.")
+
+(defconst earwig--indicator-faces
+  '((dictate . earwig-indicator-recording)
+    (command . earwig-indicator-command)
+    (transcribing . earwig-indicator-transcribing))
+  "The face `earwig-indicator-mode' shows each state in.")
+
+(defconst earwig--indicator-entry '(:eval (earwig--indicator))
+  "The entry `earwig-indicator-mode' puts in `mode-line-format'.")
+
+(defun earwig--indicator ()
+  "Return what `earwig-indicator-mode' shows, or nil.
+See `earwig-indicator-texts' and `earwig--mode-line-state'."
+  (when-let* ((state (earwig--mode-line-state))
+              (text (alist-get state earwig-indicator-texts)))
+    (concat (propertize text
+                        'face (alist-get state earwig--indicator-faces)
+                        'help-echo (format "Earwig: %s" state))
+            " ")))
+
+;;;###autoload
+(define-minor-mode earwig-indicator-mode
+  "Show what Earwig records at the start of the mode line.
+A block in the color of REC while dictating, of CMD for a command, also
+one given while dictating, and of STT while transcribing, see
+`earwig-indicator-texts'.  REC, CMD and STT, among the minor modes, can
+be pushed out of sight in a narrow window; this is the first thing in
+every mode line that uses the default `mode-line-format'.  Turning the
+mode off removes it."
+  :global t
+  :group 'earwig
+  (let ((mode-line (default-value 'mode-line-format)))
+    (setq-default mode-line-format
+                  (if earwig-indicator-mode
+                      (if (member earwig--indicator-entry mode-line)
+                          mode-line
+                        (cons earwig--indicator-entry mode-line))
+                    (remove earwig--indicator-entry mode-line))))
   (force-mode-line-update t))
 
 (defun earwig--record-command (file)

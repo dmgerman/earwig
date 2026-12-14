@@ -4354,6 +4354,47 @@ middle of speech."
     (earwig--update-mode-line)
     (should-not global-mode-string)))
 
+(ert-deftest earwig-test-indicator ()
+  "The indicator shows each state in its face, once audio is captured."
+  (let ((earwig--phase nil)
+        (earwig--audio-flowing nil)
+        (earwig--mode 'dictate)
+        (earwig--command-heard nil))
+    (should-not (earwig--indicator))
+    (setq earwig--phase 'recording)
+    (should-not (earwig--indicator))
+    (setq earwig--audio-flowing t)
+    (should (equal (substring-no-properties (earwig--indicator))
+                   (concat (alist-get 'dictate earwig-indicator-texts) " ")))
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-recording))
+    ;; A command given while dictating
+    (setq earwig--command-heard t)
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-command))
+    (setq earwig--command-heard nil
+          earwig--mode 'command)
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-command))
+    (should (string-match-p "CMD" (earwig--mode-line)))
+    (setq earwig--phase 'transcribing)
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-transcribing))
+    (should (string-match-p "STT" (earwig--mode-line)))
+    (let ((earwig-indicator-texts nil))
+      (should-not (earwig--indicator)))))
+
+(ert-deftest earwig-test-indicator-mode ()
+  "`earwig-indicator-mode' adds its entry at the start of the mode line once."
+  (let ((saved (default-value 'mode-line-format)))
+    (unwind-protect
+        (progn
+          (setq-default mode-line-format '("%b"))
+          (earwig-indicator-mode 1)
+          (earwig-indicator-mode 1)
+          (should (equal (default-value 'mode-line-format)
+                         (list earwig--indicator-entry "%b")))
+          (earwig-indicator-mode -1)
+          (should (equal (default-value 'mode-line-format) '("%b"))))
+      (earwig-indicator-mode -1)
+      (setq-default mode-line-format saved))))
+
 (ert-deftest earwig-test-stream-command-echo-area ()
   "A command given while dictating shows in the echo area by default."
   (with-temp-buffer
