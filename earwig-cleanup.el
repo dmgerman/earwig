@@ -823,6 +823,32 @@ closes after a period, as \"Go!\" she said."
                      (setq closed t))
                    (or (bobp) (memq (char-before) (if closed '(?.) '(?. ?? ?!))))))))))
 
+(defun earwig--sentence-end-before-p (pos)
+  "Non-nil if POS is right after the .?! or … that ends a sentence.
+Also when closing quotes, brackets or markup follow it, as in *Done.*
+Not after a list item's number, as in 1."
+  (save-excursion
+    (goto-char pos)
+    (skip-chars-backward "*_/=~+`")
+    (skip-chars-backward (apply #'string ?\" ?' ?\) ?\] ?} (earwig--quote-chars 'close)))
+    (and (memq (char-before) '(?. ?? ?! ?…))
+         (not (looking-back "^[ \t]*[0-9]+[.)]" (line-beginning-position))))))
+
+(defun earwig--sentence-space (text)
+  "Return TEXT with the space between its sentences as Emacs expects it.
+With `sentence-end-double-space', two spaces after the .?! or … ending a
+sentence (and any closing quotes, brackets or markup after it) where
+TEXT goes on with a capital, an opening quote or bracket; as one space
+that's no sentence end to `forward-sentence'."
+  (if (not sentence-end-double-space)
+      text
+    (let ((case-fold-search nil)
+          (close (apply #'string ?\" ?' (earwig--quote-chars 'close)))
+          (open (apply #'string ?\" ?' ?\( ?\[ (earwig--quote-chars 'open))))
+      (replace-regexp-in-string
+       (concat "\\([.?!…][])}" close "]*[*_/=~+`]*\\) \\([[:upper:]" open "]\\)")
+       "\\1  \\2" text))))
+
 (defun earwig--quote-opens-sentence-p (pos)
   "Non-nil if a quote opened at POS starts a sentence.
 At a sentence start, or after a comma or colon: He said, \"Go.\""
@@ -944,12 +970,31 @@ Returns TEXT without text properties."
                    (not (memq first '(punct close join)))
                    (not (eq (char-syntax prev) ?\())
                    (not (earwig--opening-quote-p prev (char-before (1- pos)))))
-          (setq text (concat " " text)))
+          (setq text (concat (if (and sentence-end-double-space start-p
+                                      (not (eql (cdr title) pos))
+                                      (earwig--sentence-end-before-p pos))
+                                 "  "
+                               " ")
+                             text)))
         (when (and next (eq next (char-after)) (memq (char-syntax next) '(?w ?_))
                    (not (string-suffix-p "\n" text))
                    (not (memq last '(open join))))
-          (setq text (concat text " ")))
-        (substring-no-properties text)))))
+          (setq text (concat text (if (and sentence-end-double-space
+                                           (string-match-p "[.?!…][])}\"'”’]*[*_/=~+`]*\\'" text))
+                                      "  "
+                                    " "))))
+        ;; One space after a sentence end before POS, from earlier
+        ;; dictation or typed, becomes two
+        (substring-no-properties
+         (concat (if (and sentence-end-double-space start-p
+                          (eq prev ?\s)
+                          (not (memq (char-before (1- pos)) '(?\s ?\t ?\n nil)))
+                          (not (eql (cdr title) pos))
+                          (earwig--sentence-end-before-p (1- pos))
+                          (not (string-prefix-p " " text)))
+                     " "
+                   "")
+                 (earwig--sentence-space text)))))))
 
 (defun earwig-fit-after (formatted fitted buffer pos)
   "Fit what follows POS in BUFFER to the dictation FITTED going in there.

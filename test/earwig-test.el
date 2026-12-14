@@ -39,6 +39,10 @@
 (require 'org)
 (require 'earwig)
 
+;; Dictated sentences end with one space, as most tests expect; tests of
+;; two spaces bind `sentence-end-double-space'
+(setq-default sentence-end-double-space nil)
+
 (defmacro earwig-test-buffer (text mode &rest body)
   "Run BODY in a buffer in MODE with TEXT, point where TEXT has a |.
 Return the buffer's text afterwards."
@@ -295,6 +299,35 @@ Learned ones are saved to a temporary `custom-file'."
   (should (equal (earwig-test-buffer "a *b*|" #'fundamental-mode
                    (insert (earwig-fit-to-context "Next one." (current-buffer) (point))))
                  "a *b* next one.")))
+
+(ert-deftest earwig-test-fit-double-space ()
+  "With `sentence-end-double-space', two spaces between dictated sentences."
+  (cl-flet ((fit (before text &optional (double t))
+              (earwig-test-buffer before #'fundamental-mode
+                (let ((sentence-end-double-space double))
+                  (insert (earwig-fit-to-context text (current-buffer) (point)))))))
+    ;; Inside what's dictated, after closing quotes and markup too
+    (should (equal (fit "|" "One here. Two here? Three!") "One here.  Two here?  Three!"))
+    (should (equal (fit "|" "He said \"Go.\" Then *done.* Then.")
+                   "He said \"Go.\"  Then *done.*  Then."))
+    ;; Not before a word without a capital, as after "e.g."
+    (should (equal (fit "|" "Fruit, e.g. apples.") "Fruit, e.g. apples."))
+    ;; Where it joins what's there: after a period, or one space after it
+    (should (equal (fit "First one.|" "Second one.") "First one.  Second one."))
+    (should (equal (fit "First one. |" "Second one.") "First one.  Second one."))
+    (should (equal (fit "First one.  |" "Second one.") "First one.  Second one."))
+    ;; Before a sentence that follows
+    (should (equal (fit "First one.  |Last one." "New one.") "First one.  New one.  Last one."))
+    ;; Not after a list item's number
+    (should (equal (fit "1. |" "Item. Next.") "1. Item.  Next."))
+    ;; One space without it
+    (should (equal (fit "First one.|" "Second one. Third." nil) "First one. Second one. Third."))
+    ;; Dictated sentences are sentences to Emacs, so to Earwig's targets
+    (with-temp-buffer
+      (let ((sentence-end-double-space t))
+        (insert (earwig-fit-to-context "One here. Two here. Three here."
+                                       (current-buffer) (point)))
+        (should (= (length (earwig--block-sentences (point-min) (point-max))) 3))))))
 
 ;; Dictation at a heading or item, in Org
 (defun earwig-test-title (before text &optional after)
