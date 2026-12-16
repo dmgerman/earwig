@@ -795,7 +795,7 @@ the end of the line."
 (defun earwig--sentence-start-p (pos)
   "Non-nil if text inserted at POS starts a new sentence.
 That's at the start of a line, list item (after a checkbox too) or
-heading, or after .?! , also when markup closes after them, as in
+heading, or after .?! (or 。？！), also when markup closes after them, as in
 *Done.*  After a quote that opens, where the quote starts one
 \(`earwig--quote-opens-sentence-p'); after one that closes, only if it
 closes after a period, as \"Go!\" she said."
@@ -821,7 +821,12 @@ closes after a period, as \"Go!\" she said."
                                               (char-before) (char-before (1- (point))))))))
                      (backward-char)
                      (setq closed t))
-                   (or (bobp) (memq (char-before) (if closed '(?.) '(?. ?? ?!))))))))))
+                   (or (bobp) (memq (char-before) (if closed '(?. ?。) '(?. ?? ?! ?。 ?？ ?！))))))))))
+
+(defun earwig--unspaced-p (char)
+  "Non-nil if CHAR is of a script written without spaces: Chinese, Japanese.
+Kanji, kana, and their punctuation and full-width forms, as 。 and ！."
+  (and char (memq (aref char-script-table char) '(han kana cjk-misc))))
 
 (defun earwig--sentence-end-before-p (pos)
   "Non-nil if POS is right after the .?! or … that ends a sentence.
@@ -879,8 +884,9 @@ list item, a first word all in lower case gets a capital; in a heading
 or checkbox item, the period TEXT ends with goes, unless it was said or
 the title is more than one sentence (`earwig--title-at').  Spaces are
 added where TEXT would otherwise run into the neighbouring words, except next to
-symbols from `earwig-apply-format' that attach to them and after an
-opening quote; spoken punctuation at the end stays.  Quotes are
+symbols from `earwig-apply-format' that attach to them, after an
+opening quote, and between Chinese or Japanese characters
+\(`earwig--unspaced-p'); spoken punctuation at the end stays.  Quotes are
 curled as `earwig-curly-quotes' says.
 Returns TEXT without text properties."
   (with-current-buffer buffer
@@ -969,7 +975,9 @@ Returns TEXT without text properties."
                    (not (string-prefix-p "\n" text))
                    (not (memq first '(punct close join)))
                    (not (eq (char-syntax prev) ?\())
-                   (not (earwig--opening-quote-p prev (char-before (1- pos)))))
+                   (not (earwig--opening-quote-p prev (char-before (1- pos))))
+                   (not (and (earwig--unspaced-p prev) (> (length text) 0)
+                             (earwig--unspaced-p (aref text 0)))))
           (setq text (concat (if (and sentence-end-double-space start-p
                                       (not (eql (cdr title) pos))
                                       (earwig--sentence-end-before-p pos))
@@ -978,7 +986,9 @@ Returns TEXT without text properties."
                              text)))
         (when (and next (eq next (char-after)) (memq (char-syntax next) '(?w ?_))
                    (not (string-suffix-p "\n" text))
-                   (not (memq last '(open join))))
+                   (not (memq last '(open join)))
+                   (not (and (earwig--unspaced-p next) (> (length text) 0)
+                             (earwig--unspaced-p (aref text (1- (length text)))))))
           (setq text (concat text (if (and sentence-end-double-space
                                            (string-match-p "[.?!…][])}\"'”’]*[*_/=~+`]*\\'" text))
                                       "  "

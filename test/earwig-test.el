@@ -329,6 +329,20 @@ Learned ones are saved to a temporary `custom-file'."
                                        (current-buffer) (point)))
         (should (= (length (earwig--block-sentences (point-min) (point-max))) 3))))))
 
+(ert-deftest earwig-test-fit-unspaced ()
+  "No space between Chinese or Japanese characters, where dictation joins text."
+  (cl-flet ((fit (before text)
+              (earwig-test-buffer before #'fundamental-mode
+                (insert (earwig-fit-to-context text (current-buffer) (point))))))
+    (should (equal (fit "始まります。|" "資料を準備してください。")
+                   "始まります。資料を準備してください。"))
+    (should (equal (fit "東京駅で|" "友達と会いました。") "東京駅で友達と会いました。"))
+    ;; Before Japanese text that follows
+    (should (equal (fit "東京駅で|会いました。" "友達と") "東京駅で友達と会いました。"))
+    ;; Between Japanese and English, a space, and 。 ends a sentence
+    (should (equal (fit "日本語です。|" "Back to English.") "日本語です。 Back to English."))
+    (should (equal (fit "This is English.|" "日本語です。") "This is English. 日本語です。"))))
+
 ;; Dictation at a heading or item, in Org
 (defun earwig-test-title (before text &optional after)
   "Return BEFORE with TEXT dictated after it, and AFTER after that, in Org."
