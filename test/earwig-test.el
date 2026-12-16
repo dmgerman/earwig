@@ -472,6 +472,19 @@ Learned ones are saved to a temporary `custom-file'."
           (should (string-search "remind me [TIME] to TASK" (buffer-string)))
           (should (string-search "Close it my way." (buffer-string))))))))
 
+(ert-deftest earwig-test-help-window ()
+  "The command list keeps point where it is, unless called interactively."
+  (let ((inhibit-message t)
+        (help-window-select t))
+    (should (commandp 'earwig-cmd-help))
+    (save-window-excursion
+      (let ((window (selected-window)))
+        (earwig-cmd-help)
+        (should (eq (selected-window) window))))
+    (save-window-excursion
+      (call-interactively #'earwig-cmd-help)
+      (should (equal (buffer-name (window-buffer (selected-window))) "*Voice commands*")))))
+
 (ert-deftest earwig-test-find-commands ()
   (should (equal (earwig-find-commands
                   "Format bold results, and then select the last sentence and then cut that. And then go to bottom, and then paste.")

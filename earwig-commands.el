@@ -595,45 +595,49 @@ Those are the interactive Phony rules of the current buffer."
   (seq-remove (lambda (name) (memq name earwig--commands))
               (earwig--phony-interactive-rules (earwig--grammar))))
 
-(defun earwig-cmd-help ()
+(defun earwig-cmd-help (&optional select)
   "List the voice commands.
 How to chain and cancel them and what TARGET can be come first, then
-Earwig's commands, then the rest, your own."
-  (with-help-window "*Voice commands*"
-    (princ (format "Voice commands (%s%s)\n\n"
-                   (mapconcat #'identity (earwig--mode-keys 'command) " or ")
-                   (if (and earwig-wake-word-commands earwig-wake-words)
-                       (format ", or say \"%s\" while dictating" (car earwig-wake-words))
-                     "")))
-    (earwig--help-rows
-     (append
-      (list (list (if earwig-chain-words
-                      (format "COMMAND [%s] COMMAND ..." (car earwig-chain-words))
-                    "COMMAND COMMAND ...")
-                  "one after another"))
-      (when earwig-cancel-words
-        (list (list (format "COMMAND ..., %s" (car earwig-cancel-words))
-                    "runs nothing")))))
-    (princ "\nTARGET, what an editing command acts on:\n\n")
-    (earwig--help-rows earwig-edit-targets-help)
-    (princ "\nCommands:\n\n")
-    (dolist (name (append (seq-filter (lambda (name) (memq name earwig--commands))
-                                      earwig--help-order)
-                          (seq-remove (lambda (name) (memq name earwig--help-order))
-                                      earwig--commands)))
-      (let ((help (get name 'earwig-help)))
-        (when help
-          (princ (format "  %s\n" help)))))
-    (let ((user (earwig--user-commands)))
-      (when user
-        (princ "\nYour commands:\n\n")
-        (earwig--help-rows
-         (mapcar (lambda (name)
-                   (list (earwig--pattern-help (earwig--phony-rule-pattern name (earwig--grammar)))
-                         (car (split-string (or (earwig--phony-rule-documentation name (earwig--grammar))
-                                                "")
-                                            "\n"))))
-                 user))))))
+Earwig's commands, then the rest, your own.  With SELECT (called
+interactively) the list's window is selected; else point stays where
+it is, whatever `help-window-select' says, so dictation goes on there."
+  (interactive (list t))
+  (let ((help-window-select select))
+    (with-help-window "*Voice commands*"
+      (princ (format "Voice commands (%s%s)\n\n"
+                     (mapconcat #'identity (earwig--mode-keys 'command) " or ")
+                     (if (and earwig-wake-word-commands earwig-wake-words)
+			 (format ", or say \"%s\" while dictating" (car earwig-wake-words))
+                       "")))
+      (earwig--help-rows
+       (append
+	(list (list (if earwig-chain-words
+			(format "COMMAND [%s] COMMAND ..." (car earwig-chain-words))
+                      "COMMAND COMMAND ...")
+                    "one after another"))
+	(when earwig-cancel-words
+          (list (list (format "COMMAND ..., %s" (car earwig-cancel-words))
+                      "runs nothing")))))
+      (princ "\nTARGET, what an editing command acts on:\n\n")
+      (earwig--help-rows earwig-edit-targets-help)
+      (princ "\nCommands:\n\n")
+      (dolist (name (append (seq-filter (lambda (name) (memq name earwig--commands))
+					earwig--help-order)
+                            (seq-remove (lambda (name) (memq name earwig--help-order))
+					earwig--commands)))
+	(let ((help (get name 'earwig-help)))
+          (when help
+            (princ (format "  %s\n" help)))))
+      (let ((user (earwig--user-commands)))
+	(when user
+          (princ "\nYour commands:\n\n")
+          (earwig--help-rows
+           (mapcar (lambda (name)
+                     (list (earwig--pattern-help (earwig--phony-rule-pattern name (earwig--grammar)))
+                           (car (split-string (or (earwig--phony-rule-documentation name (earwig--grammar))
+                                                  "")
+                                              "\n"))))
+                   user)))))))
 
 (provide 'earwig-commands)
 ;;; earwig-commands.el ends here
