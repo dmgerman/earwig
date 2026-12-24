@@ -4440,6 +4440,32 @@ middle of speech."
     (let ((earwig-indicator-texts nil))
       (should-not (earwig--indicator)))))
 
+(ert-deftest earwig-test-indicator-listening ()
+  "The indicator shows listening in listen mode once Pincer is ready, under a recording."
+  (let ((earwig-listen-mode t)
+        (earwig-pincer--ready nil)
+        (earwig--phase nil)
+        (earwig--audio-flowing nil)
+        (earwig--mode 'command)
+        (earwig--command-heard nil))
+    ;; Not while Pincer starts
+    (should-not (earwig--indicator))
+    (setq earwig-pincer--ready t)
+    (should (equal (substring-no-properties (earwig--indicator))
+                   (concat (alist-get 'listening earwig-indicator-texts) " ")))
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-listening))
+    ;; A recording shows instead, once audio flows
+    (setq earwig--phase 'recording)
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-listening))
+    (setq earwig--audio-flowing t)
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-command))
+    (setq earwig--phase nil)
+    (should (eq (get-text-property 0 'face (earwig--indicator)) 'earwig-indicator-listening))
+    (let ((earwig-listen-mode nil))
+      (should-not (earwig--indicator)))
+    (let ((earwig-indicator-texts (assq-delete-all 'listening (copy-alist earwig-indicator-texts))))
+      (should-not (earwig--indicator)))))
+
 (ert-deftest earwig-test-indicator-mode ()
   "`earwig-indicator-mode' adds its entry at the start of the mode line once."
   (let ((saved (default-value 'mode-line-format)))

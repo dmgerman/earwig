@@ -475,14 +475,18 @@ That's while `earwig--phase' is set, and all along `earwig-listen-mode'."
 (defcustom earwig-indicator-texts
   '((dictate . " 🎤 ✍ ")
     (command . " 🎤 ⌘ ")
-    (transcribing . " 🎤 … "))
+    (transcribing . " 🎤 … ")
+    (listening . " 🎤 ▷ "))
   "What `earwig-indicator-mode' shows for each state of a recording.
-Each is (STATE . TEXT), STATE `dictate', `command' or `transcribing'; a
-state without one shows nothing.  By default a microphone with a pen, a
-command key or an ellipsis, in the faces `earwig-indicator-recording',
-`earwig-indicator-command' and `earwig-indicator-transcribing'."
+Each is (STATE . TEXT), STATE `dictate', `command', `transcribing' or
+`listening'; a state without one shows nothing.  By default a microphone
+with a pen, a command key, an ellipsis or `earwig-listening-icon', in
+the faces `earwig-indicator-recording', `earwig-indicator-command',
+`earwig-indicator-transcribing' and `earwig-indicator-listening'.
+`listening' is while `earwig-listen-mode' listens for the wake word and
+nothing records."
   :type '(alist :key-type (choice (const dictate) (const command)
-                                  (const transcribing))
+                                  (const transcribing) (const listening))
                 :value-type string))
 
 (defface earwig-indicator-recording
@@ -501,19 +505,36 @@ given while dictating.")
   "Face for `earwig-indicator-mode' while the last of a recording is transcribed.
 The color of STT as the background.")
 
+(defface earwig-indicator-listening
+  '((t :inherit success :inverse-video t))
+  "Face for `earwig-indicator-mode' while `earwig-listen-mode' listens.
+Green as the background by default, where MIC is grey, so that
+hands-free mode, and the open microphone, can't be missed.")
+
 (defconst earwig--indicator-faces
   '((dictate . earwig-indicator-recording)
     (command . earwig-indicator-command)
-    (transcribing . earwig-indicator-transcribing))
+    (transcribing . earwig-indicator-transcribing)
+    (listening . earwig-indicator-listening))
   "The face `earwig-indicator-mode' shows each state in.")
 
 (defconst earwig--indicator-entry '(:eval (earwig--indicator))
   "The entry `earwig-indicator-mode' puts in `mode-line-format'.")
 
+(defun earwig--indicator-state ()
+  "Return the state `earwig-indicator-mode' shows, or nil.
+That of `earwig--mode-line-state'; otherwise `listening' while
+`earwig-listen-mode' listens for the wake word, once Pincer is ready,
+as MIC shows."
+  (or (earwig--mode-line-state)
+      (and (bound-and-true-p earwig-listen-mode)
+           (bound-and-true-p earwig-pincer--ready)
+           'listening)))
+
 (defun earwig--indicator ()
   "Return what `earwig-indicator-mode' shows, or nil.
-See `earwig-indicator-texts' and `earwig--mode-line-state'."
-  (when-let* ((state (earwig--mode-line-state))
+See `earwig-indicator-texts' and `earwig--indicator-state'."
+  (when-let* ((state (earwig--indicator-state))
               (text (alist-get state earwig-indicator-texts)))
     (concat (propertize text
                         'face (alist-get state earwig--indicator-faces)
@@ -524,7 +545,8 @@ See `earwig-indicator-texts' and `earwig--mode-line-state'."
 (define-minor-mode earwig-indicator-mode
   "Show what Earwig records at the start of the mode line.
 A block in the color of REC while dictating, of CMD for a command, also
-one given while dictating, and of STT while transcribing, see
+one given while dictating, of STT while transcribing, and green while
+`earwig-listen-mode' listens for the wake word, see
 `earwig-indicator-texts'.  REC, CMD and STT, among the minor modes, can
 be pushed out of sight in a narrow window; this is the first thing in
 every mode line that uses the default `mode-line-format'.  Turning the
