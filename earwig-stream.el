@@ -106,6 +106,26 @@
 nil to transcribe it in one piece when it stops."
   :type 'boolean)
 
+(defcustom earwig-dictation-finished-functions nil
+  "Functions called once a dictation is in, streamed or not.
+Each is called with one argument, the buffer the dictation went to,
+after its last text is inserted.  Not called for a cancelled or failed
+recording, one in which nothing was heard, or a voice command.  An
+error in one is reported and doesn't stop the others."
+  :type 'hook
+  :group 'earwig)
+
+(defun earwig--dictation-finished (buffer)
+  "Run `earwig-dictation-finished-functions' for a dictation into BUFFER."
+  (when (buffer-live-p buffer)
+    (run-hook-wrapped 'earwig-dictation-finished-functions
+                      (lambda (function)
+                        (condition-case err
+                            (funcall function buffer)
+                          (error (message "Earwig: %s failed: %s" function
+                                          (error-message-string err))))
+                        nil))))
+
 (defcustom earwig-dictation-pause 1.5
   "Seconds of silence that end a stretch of dictation.
 What you said up to the pause is transcribed and goes in while you
@@ -363,6 +383,8 @@ finished requests at once, and run their callbacks in any order.")
 (defvar earwig--stream-timer nil "Timer measuring the new audio.")
 (defvar earwig--stream-target nil "Marker where the next segment goes; advances.")
 (defvar earwig--stream-join nil "Marker where the last segment was inserted.")
+(defvar earwig--stream-dictated nil
+  "The buffer the streaming dictation last put text in, or nil.")
 (defvar earwig--stream-moves nil
   "Where point moved to, for segments spoken after it did.
 Each is (START . MARKER): the segments from byte START on go to MARKER,
@@ -447,6 +469,7 @@ must end this long before, so a pause inside the wake word isn't one.")
         earwig--stream-curl nil
         earwig--stream-target (copy-marker (point) t)
         earwig--stream-join nil
+        earwig--stream-dictated nil
         earwig--stream-moves nil
         earwig--stream-change-group nil
         earwig--stream-overlay nil
@@ -1727,6 +1750,7 @@ unless point had moved.  Point follows the text."
          (text (and buffer (earwig--with-command-place target
                              (earwig--process-text raw buffer (marker-position target))))))
     (when text
+      (setq earwig--stream-dictated buffer)
       (unless earwig--stream-change-group
         (setq earwig--stream-change-group (prepare-change-group buffer))
         (activate-change-group earwig--stream-change-group))
@@ -1776,7 +1800,8 @@ unless point had moved.  Point follows the text."
     (earwig--run-commands-after-dictation target)))
 
 (defun earwig--stream-finish ()
-  "Wrap up the streaming dictation: one undo step, indicator off."
+  "Wrap up the streaming dictation: one undo step, indicator off.
+Then run `earwig-dictation-finished-functions' if it put text in."
   (earwig--show-phase nil)
   (setq earwig--command-heard nil)
   (earwig--stream-accept-group)
@@ -1795,7 +1820,10 @@ unless point had moved.  Point follows the text."
         earwig--stream-heard nil
         earwig--stream-commands nil
         earwig--stream-overlay nil
-        earwig--stream-join nil))
+        earwig--stream-join nil)
+  (let ((dictated earwig--stream-dictated))
+    (setq earwig--stream-dictated nil)
+    (earwig--dictation-finished dictated)))
 
 (provide 'earwig-stream)
 ;;; earwig-stream.el ends here

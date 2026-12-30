@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **`earwig-dictation-finished-functions`**: functions called with the buffer a dictation went to, once its last text is in, streamed or not. Not called for a cancelled or failed recording, one in which nothing was heard, or a voice command. Another package can act on the dictation then, for instance send it elsewhere.
+
 ## 0.4.2
 
 ### Changes to check

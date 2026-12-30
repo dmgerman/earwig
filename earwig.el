@@ -689,8 +689,10 @@ on (earwig-pincer.el), and which stops at the pause after it."
         (message "Recording failed (%s): %s" (string-trim event) output))))))
 
 (defun earwig--record-transcribed (ok output)
-  "Act on the transcription OUTPUT of the recording, if OK."
-  (let ((target earwig--record-target))
+  "Act on the transcription OUTPUT of the recording, if OK.
+Once dictation is in, run `earwig-dictation-finished-functions'."
+  (let ((target earwig--record-target)
+        (dictated nil))
     (unwind-protect
         (condition-case err
             (cond
@@ -716,10 +718,16 @@ on (earwig-pincer.el), and which stops at the pause after it."
                           (earwig--stream-woken-command
                            command (if (eq earwig-repeated-wake-word 'start-over) 'drop 'if-complete)
                            (marker-buffer target)))
-                        (earwig--insert-transcription (car (last commands)) target))
-                    (earwig--insert-transcription (earwig--record-heard output) target))))))
+                        (setq dictated
+                              (earwig--insert-transcription (car (last commands)) target)))
+                    (setq dictated
+                          (earwig--insert-transcription (earwig--record-heard output)
+                                                        target)))))))
           (error (message "Inserting dictation failed: %s" (error-message-string err))))
-      (earwig--record-done))))
+      (let ((buffer (marker-buffer target)))
+        (earwig--record-done)
+        (when (and dictated (eq earwig--mode 'dictate))
+          (earwig--dictation-finished buffer))))))
 
 (defun earwig--record-done ()
   "Clean up after a recording transcribed when it stopped."
@@ -936,7 +944,8 @@ dictation before them is in, with `earwig--run-commands-after-dictation'.")
 (defun earwig--insert-transcription (raw target)
   "Clean up the transcription RAW, then act on it at the marker TARGET.
 A command is run; dictation is inserted, as one undo step, and then
-the commands said after a wake word in it run."
+the commands said after a wake word in it run.  Return non-nil if
+dictation was inserted."
   (let* ((buffer (marker-buffer target))
          (text (earwig--process-text raw buffer (marker-position target)))
          ;; After the dictation, once it's in
@@ -949,7 +958,8 @@ the commands said after a wake word in it run."
            ;; Headings and items
            (text
             (earwig-insert-dictation text buffer (marker-position target))))
-          (earwig--run-commands-after-dictation after))
+          (earwig--run-commands-after-dictation after)
+          (and text t))
       (set-marker after nil))))
 
 (defun earwig--run-commands-after-dictation (target)

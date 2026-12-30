@@ -3070,6 +3070,7 @@ Alternating between plus and minus AMPLITUDE, as a unibyte string."
          (earwig--stream-process nil)
          (earwig--stream-target (copy-marker (point) t))
          (earwig--stream-join nil)
+         (earwig--stream-dictated nil)
          (earwig--stream-moves nil)
          (earwig--stream-segment-start 0)
          (earwig--stream-speech nil)
@@ -3126,6 +3127,24 @@ Alternating between plus and minus AMPLITUDE, as a unibyte string."
      (let ((last-command nil))
        (undo))
      (should (equal (buffer-string) "First. Two. Three.\n\nLast.")))))
+
+(ert-deftest earwig-test-dictation-finished-stream ()
+  "A streaming dictation runs the finished functions once it's wrapped up.
+One that put no text in doesn't."
+  (with-temp-buffer
+    (set-window-buffer nil (current-buffer))
+    (let* ((called nil)
+           (earwig-dictation-finished-functions
+            (list (lambda (buffer) (push (with-current-buffer buffer (buffer-string))
+                                         called)))))
+      (earwig-test-streaming
+       (earwig--stream-finish))
+      (should-not called)
+      (earwig-test-streaming
+       (earwig--stream-insert "Paris." 0)
+       (should-not called)
+       (earwig--stream-finish))
+      (should (equal called '("Paris."))))))
 
 (ert-deftest earwig-test-stream-spoken-before-moving ()
   "What was said before point moved goes where it was said."
@@ -4574,6 +4593,42 @@ middle of speech."
       (should (equal (reverse messages)
                      '("Nothing heard" "Transcription failed: Server error")))
       (should (equal (buffer-string) "")))))
+
+(ert-deftest earwig-test-dictation-finished-record ()
+  "A whole recording's dictation runs the finished functions with its buffer.
+Nothing heard, or a failed transcription, doesn't."
+  (with-temp-buffer
+    (set-window-buffer nil (current-buffer))
+    (let* ((earwig--mode 'dictate)
+           (earwig--record-file nil)
+           (earwig--last-dictation nil)
+           (called nil)
+           (earwig-dictation-finished-functions
+            (list (lambda (buffer) (push (with-current-buffer buffer (buffer-string))
+                                         called)))))
+      (cl-letf (((symbol-function 'message) #'ignore))
+        (let ((earwig--record-target (point-marker)))
+          (earwig--record-transcribed t ""))
+        (let ((earwig--record-target (point-marker)))
+          (earwig--record-transcribed nil "Server error")))
+      (should-not called)
+      (let ((earwig--record-target (point-marker)))
+        (earwig--record-transcribed t "Paris."))
+      (should (equal called '("Paris."))))))
+
+(ert-deftest earwig-test-dictation-finished-error ()
+  "An error in a finished function is reported; the next one still runs."
+  (with-temp-buffer
+    (let* ((ran nil)
+           messages
+           (earwig-dictation-finished-functions
+            (list (lambda (_buffer) (error "Boom"))
+                  (lambda (buffer) (setq ran buffer)))))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (push (apply #'format format args) messages))))
+        (earwig--dictation-finished (current-buffer)))
+      (should (eq ran (current-buffer)))
+      (should (string-match-p "failed: Boom" (car (last messages)))))))
 
 (ert-deftest earwig-test-record-runs-whole ()
   "A whole recording, from a file in place of the microphone, is transcribed."
